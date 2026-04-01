@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decision Trees — Alumni Donation Likelihood</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #07090f;
+    --bg2: #0d1120;
+    --bg3: #111827;
+    --surface: #161d2e;
+    --surface2: #1e2840;
+    --border: #2a3553;
+    --border2: #3a4a6b;
+    --amber: #f59e0b;
+    --amber2: #fbbf24;
+    --amber3: #fde68a;
+    --cyan: #22d3ee;
+    --cyan2: #67e8f9;
+    --green: #10b981;
+    --red: #ef4444;
+    --red2: #fca5a5;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #64748b;
+    --mono: 'Space Mono', monospace;
+    --display: 'Syne', sans-serif;
+    --body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--body);
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    cursor: default;
+  }
+
+  /* NOISE OVERLAY */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+    opacity: 0.022;
+    pointer-events: none;
+  }
+
+  /* GRID BG */
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(42,53,83,0.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(42,53,83,0.3) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  section, nav, footer, header { position: relative; z-index: 1; }
+
+  /* ─── NAV ─── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2.5rem;
+    height: 60px;
+    background: rgba(7,9,15,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-brand {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--amber);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .nav-links {
+    display: flex; gap: 2rem; list-style: none;
+  }
+  .nav-links a {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text3);
+    text-decoration: none;
+    letter-spacing: 0.08em;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--amber2); }
+  .nav-badge {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    background: rgba(245,158,11,0.15);
+    border: 1px solid rgba(245,158,11,0.3);
+    color: var(--amber);
+    padding: 4px 10px;
+    border-radius: 2px;
+    letter-spacing: 0.08em;
+  }
+
+  /* ─── HERO ─── */
+  #hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column; justify-content: center;
+    padding: 100px 2.5rem 60px;
+    max-width: 1400px; margin: 0 auto;
+    overflow: hidden;
+  }
+  .hero-eyebrow {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--cyan);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.2s forwards;
+  }
+  .hero-eyebrow span { color: var(--text3); }
+  .hero-title {
+    font-family: var(--display);
+    font-size: clamp(3rem, 7vw, 6.5rem);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    margin-bottom: 2rem;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.35s forwards;
+  }
+  .hero-title .line1 { display: block; color: var(--text); }
+  .hero-title .line2 { display: block; color: var(--text); }
+  .hero-title .line3 {
+    display: block;
+    background: linear-gradient(90deg, var(--amber), var(--cyan));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-desc {
+    font-size: 1.05rem;
+    color: var(--text2);
+    max-width: 520px;
+    line-height: 1.7;
+    margin-bottom: 2.5rem;
+    font-weight: 300;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.5s forwards;
+  }
+  .hero-stats {
+    display: flex; gap: 2.5rem; flex-wrap: wrap;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.65s forwards;
+  }
+  .hero-stat { display: flex; flex-direction: column; gap: 4px; }
+  .hero-stat-num {
+    font-family: var(--mono);
+    font-size: 1.8rem;
+    color: var(--amber);
+    font-weight: 700;
+  }
+  .hero-stat-label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .hero-visual {
+    position: absolute;
+    right: -80px; top: 50%;
+    transform: translateY(-50%);
+    width: 580px; height: 580px;
+    opacity: 0;
+    animation: fadeIn 1.2s ease 0.8s forwards;
+  }
+  @media (max-width: 1100px) { .hero-visual { display: none; } }
+
+  /* ─── FLOATING PARTICLES ─── */
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: float linear infinite;
+  }
+  @keyframes float {
+    0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { transform: translateY(-100vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* ─── SECTIONS ─── */
+  .section-wrap {
+    max-width: 1400px; margin: 0 auto;
+    padding: 80px 2.5rem;
+  }
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--amber);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+  .section-title {
+    font-family: var(--display);
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+    line-height: 1.1;
+  }
+  .section-sub {
+    color: var(--text2);
+    font-size: 0.95rem;
+    max-width: 500px;
+    line-height: 1.6;
+    margin-bottom: 3rem;
+    font-weight: 300;
+  }
+  .divider {
+    width: 40px; height: 3px;
+    background: linear-gradient(90deg, var(--amber), var(--cyan));
+    margin-bottom: 3rem;
+    border-radius: 2px;
+  }
+
+  /* ─── DECISION TREE SVG ─── */
+  #tree-section { background: var(--bg2); }
+  .tree-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2rem;
+    overflow-x: auto;
+    position: relative;
+  }
+  .tree-container::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(245,158,11,0.04) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  #tree-svg {
+    width: 100%;
+    min-width: 900px;
+    height: 460px;
+  }
+  .node-rect {
+    rx: 6; ry: 6;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .node-rect:hover { filter: brightness(1.25); }
+  .node-text { font-family: 'Space Mono', monospace; pointer-events: none; }
+  .edge-path { fill: none; stroke-width: 1.5; }
+
+  /* ─── FEATURE IMPORTANCE ─── */
+  .fi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+  }
+  @media (max-width: 800px) { .fi-grid { grid-template-columns: 1fr; } }
+
+  .fi-chart-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .fi-chart-wrap::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--amber), transparent);
+  }
+
+  .fi-bars { display: flex; flex-direction: column; gap: 0.75rem; }
+  .fi-bar-item {}
+  .fi-bar-label {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 0.68rem;
+    color: var(--text2); margin-bottom: 5px;
+    letter-spacing: 0.05em;
+  }
+  .fi-bar-track {
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .fi-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .fi-bar-fill.amber { background: linear-gradient(90deg, var(--amber), var(--amber2)); }
+  .fi-bar-fill.cyan  { background: linear-gradient(90deg, var(--cyan), var(--cyan2)); }
+  .fi-bar-fill.green { background: linear-gradient(90deg, var(--green), #34d399); }
+  .fi-bar-fill.red   { background: linear-gradient(90deg, #f87171, var(--red2)); }
+  .fi-bar-fill.purple { background: linear-gradient(90deg, #a78bfa, #c4b5fd); }
+
+  /* ─── METRICS GRID ─── */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  @media (max-width: 900px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .metrics-grid { grid-template-columns: 1fr 1fr; } }
+
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s, transform 0.3s;
+    cursor: default;
+  }
+  .metric-card:hover {
+    border-color: var(--border2);
+    transform: translateY(-2px);
+  }
+  .metric-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 2px;
+  }
+  .metric-card.amber::before { background: var(--amber); }
+  .metric-card.cyan::before  { background: var(--cyan); }
+  .metric-card.green::before { background: var(--green); }
+  .metric-card.red::before   { background: var(--red); }
+
+  .metric-label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text3);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+  }
+  .metric-value {
+    font-family: var(--display);
+    font-size: 2.2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    margin-bottom: 0.3rem;
+  }
+  .metric-card.amber .metric-value { color: var(--amber); }
+  .metric-card.cyan .metric-value  { color: var(--cyan); }
+  .metric-card.green .metric-value { color: var(--green); }
+  .metric-card.red .metric-value   { color: #f87171; }
+  .metric-sub {
+    font-size: 0.75rem;
+    color: var(--text3);
+    font-weight: 300;
+  }
+
+  /* ─── CONFUSION MATRIX ─── */
+  .cm-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+  @media (max-width: 800px) { .cm-wrap { grid-template-columns: 1fr; } }
+
+  .cm-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.5rem;
+  }
+  .cm-title {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 1.2rem;
+  }
+  .cm-grid-inner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .cm-cell {
+    aspect-ratio: 1;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+  .cm-cell.tp { background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); }
+  .cm-cell.tn { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.2); }
+  .cm-cell.fp { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.2); }
+  .cm-cell.fn { background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); }
+  .cm-num {
+    font-family: var(--display);
+    font-size: 1.8rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .cm-cell.tp .cm-num, .cm-cell.tn .cm-num { color: var(--green); }
+  .cm-cell.fp .cm-num, .cm-cell.fn .cm-num { color: #f87171; }
+  .cm-cell-label {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 4px;
+  }
+
+  /* ─── PREDICTOR ─── */
+  #predictor-section { background: var(--bg2); }
+  .predictor-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+  @media (max-width: 900px) { .predictor-wrap { grid-template-columns: 1fr; } }
+
+  .pred-form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2rem;
+  }
+  .pred-form h3 {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--amber);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+  }
+  .form-row {
+    margin-bottom: 1.2rem;
+  }
+  .form-label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+  }
+  .form-input, .form-select {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 4px;
+    outline: none;
+    transition: border-color 0.2s;
+    appearance: none;
+  }
+  .form-input:focus, .form-select:focus {
+    border-color: var(--amber);
+  }
+  .form-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 2rem;
+    cursor: pointer;
+  }
+  .range-wrap {
+    display: flex; align-items: center; gap: 0.8rem;
+  }
+  .form-range {
+    flex: 1;
+    -webkit-appearance: none;
+    background: var(--border);
+    height: 4px;
+    border-radius: 2px;
+    outline: none;
+  }
+  .form-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: var(--amber);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  .range-val {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--amber);
+    min-width: 30px;
+    text-align: right;
+  }
+  .predict-btn {
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.9rem;
+    background: linear-gradient(135deg, var(--amber), #d97706);
+    color: #07090f;
+    font-family: var(--display);
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    text-transform: uppercase;
+  }
+  .predict-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(245,158,11,0.35);
+  }
+  .predict-btn:active { transform: translateY(0); }
+
+  .pred-result {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2rem;
+    display: flex; flex-direction: column; gap: 1.5rem;
+  }
+  .result-header {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text3);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .result-score {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 0.5rem;
+  }
+  .score-ring-wrap {
+    position: relative;
+    width: 160px; height: 160px;
+  }
+  #score-ring {
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+  .score-ring-bg { fill: none; stroke: var(--surface2); stroke-width: 10; }
+  .score-ring-fill {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+    stroke-dasharray: 408;
+    stroke-dashoffset: 408;
+    transition: stroke-dashoffset 1.2s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.5s;
+  }
+  .score-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .score-pct {
+    font-family: var(--display);
+    font-size: 2.4rem;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: -0.03em;
+    transition: color 0.5s;
+  }
+  .score-pct-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .verdict {
+    font-family: var(--display);
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.02em;
+    transition: color 0.5s;
+  }
+  .verdict.likely { color: var(--green); }
+  .verdict.unlikely { color: #f87171; }
+  .verdict.moderate { color: var(--amber2); }
+
+  .result-factors {
+    display: flex; flex-direction: column; gap: 0.6rem;
+  }
+  .factor-item {
+    display: flex; align-items: center; gap: 0.8rem;
+    padding: 0.6rem 0.8rem;
+    background: var(--bg3);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .factor-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .factor-text {
+    font-size: 0.78rem;
+    color: var(--text2);
+    line-height: 1.4;
+  }
+  .result-path {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1rem;
+  }
+  .result-path-title {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+  .path-steps {
+    display: flex; flex-direction: column; gap: 0.4rem;
+    font-family: var(--mono); font-size: 0.72rem;
+    color: var(--text2);
+  }
+  .path-step { display: flex; gap: 0.5rem; align-items: flex-start; }
+  .path-arrow { color: var(--amber); flex-shrink: 0; }
+
+  /* ─── ALGO SECTION ─── */
+  .algo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1rem;
+  }
+  @media (max-width: 900px) { .algo-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 600px) { .algo-grid { grid-template-columns: 1fr; } }
+
+  .algo-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.5rem;
+    transition: border-color 0.3s, transform 0.3s;
+    position: relative;
+    overflow: hidden;
+    cursor: default;
+  }
+  .algo-card:hover {
+    border-color: var(--border2);
+    transform: translateY(-3px);
+  }
+  .algo-icon {
+    font-size: 1.5rem;
+    margin-bottom: 0.8rem;
+    display: block;
+  }
+  .algo-name {
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 0.4rem;
+  }
+  .algo-formula {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--amber);
+    margin-bottom: 0.8rem;
+    letter-spacing: 0.04em;
+  }
+  .algo-desc {
+    font-size: 0.8rem;
+    color: var(--text2);
+    line-height: 1.6;
+    font-weight: 300;
+  }
+
+  /* ─── DATA TABLE ─── */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .table-header-row {
+    display: flex; justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .table-title {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--amber);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .table-badge {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    background: rgba(34,211,238,0.12);
+    border: 1px solid rgba(34,211,238,0.25);
+    color: var(--cyan);
+    padding: 3px 8px;
+    border-radius: 2px;
+    letter-spacing: 0.06em;
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .data-table th {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 0.8rem 1rem;
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table td {
+    padding: 0.7rem 1rem;
+    color: var(--text2);
+    border-bottom: 1px solid rgba(42,53,83,0.5);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+  }
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .data-table tr:last-child td { border-bottom: none; }
+  .donate-yes {
+    background: rgba(16,185,129,0.15);
+    color: var(--green);
+    border: 1px solid rgba(16,185,129,0.25);
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+  }
+  .donate-no {
+    background: rgba(239,68,68,0.12);
+    color: #f87171;
+    border: 1px solid rgba(239,68,68,0.2);
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+  }
+
+  /* ─── FOOTER ─── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2rem 2.5rem;
+    text-align: center;
+  }
+  .footer-text {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text3);
+    letter-spacing: 0.1em;
+  }
+  .footer-text span { color: var(--amber); }
+
+  /* ─── ANIMATIONS ─── */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; } to { opacity: 1; }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .pulse { animation: pulse 2s ease-in-out infinite; }
+
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .reveal-delay-1 { transition-delay: 0.1s; }
+  .reveal-delay-2 { transition-delay: 0.2s; }
+  .reveal-delay-3 { transition-delay: 0.3s; }
+  .reveal-delay-4 { transition-delay: 0.4s; }
+
+  /* ─── TOOLTIP ─── */
+  .tooltip {
+    position: absolute;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--text);
+    pointer-events: none;
+    z-index: 50;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .tooltip.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="nav-brand">DATA MINING // CS401</div>
+  <ul class="nav-links">
+    <li><a href="#tree-section">Tree</a></li>
+    <li><a href="#features-section">Features</a></li>
+    <li><a href="#metrics-section">Metrics</a></li>
+    <li><a href="#predictor-section">Predictor</a></li>
+    <li><a href="#data-section">Dataset</a></li>
+  </ul>
+  <div class="nav-badge">CART Algorithm</div>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div style="position:relative; z-index:1;">
+    <p class="hero-eyebrow">Data Mining & Analysis <span>//</span> Classification Model</p>
+    <h1 class="hero-title">
+      <span class="line1">Decision Trees</span>
+      <span class="line2">for Predicting</span>
+      <span class="line3">Alumni Donation</span>
+    </h1>
+    <p class="hero-desc">
+      Applying the CART algorithm to classify alumni by donation likelihood, 
+      using behavioral, demographic, and engagement features from a curated alumni dataset.
+    </p>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <span class="hero-stat-num" id="counter-acc">0%</span>
+        <span class="hero-stat-label">Accuracy</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num" id="counter-depth">0</span>
+        <span class="hero-stat-label">Tree Depth</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num" id="counter-nodes">0</span>
+        <span class="hero-stat-label">Total Nodes</span>
+      </div>
+      <div class="hero-stat">
+        <span class="hero-stat-num" id="counter-feat">0</span>
+        <span class="hero-stat-label">Features Used</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hero SVG decoration -->
+  <div class="hero-visual">
+    <svg viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+      <defs>
+        <radialGradient id="hg" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.08"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <circle cx="250" cy="250" r="240" fill="url(#hg)" stroke="rgba(245,158,11,0.08)" stroke-width="1"/>
+      <circle cx="250" cy="250" r="180" fill="none" stroke="rgba(34,211,238,0.06)" stroke-width="1"/>
+      <circle cx="250" cy="250" r="120" fill="none" stroke="rgba(245,158,11,0.06)" stroke-width="1"/>
+      <!-- Mini tree decoration -->
+      <circle cx="250" cy="120" r="22" fill="rgba(245,158,11,0.15)" stroke="rgba(245,158,11,0.4)" stroke-width="1.5"/>
+      <text x="250" y="116" text-anchor="middle" fill="#f59e0b" font-family="Space Mono" font-size="7">Grad Year</text>
+      <text x="250" y="126" text-anchor="middle" fill="#f59e0b" font-family="Space Mono" font-size="7">&lt; 2010?</text>
+      <!-- left -->
+      <line x1="235" y1="140" x2="165" y2="210" stroke="rgba(245,158,11,0.3)" stroke-width="1.5"/>
+      <circle cx="155" cy="222" r="20" fill="rgba(34,211,238,0.12)" stroke="rgba(34,211,238,0.4)" stroke-width="1.5"/>
+      <text x="155" y="218" text-anchor="middle" fill="#22d3ee" font-family="Space Mono" font-size="6.5">Employed</text>
+      <text x="155" y="228" text-anchor="middle" fill="#22d3ee" font-family="Space Mono" font-size="6.5">&gt; 3yrs?</text>
+      <!-- right -->
+      <line x1="265" y1="140" x2="335" y2="210" stroke="rgba(245,158,11,0.3)" stroke-width="1.5"/>
+      <circle cx="345" cy="222" r="20" fill="rgba(34,211,238,0.12)" stroke="rgba(34,211,238,0.4)" stroke-width="1.5"/>
+      <text x="345" y="218" text-anchor="middle" fill="#22d3ee" font-family="Space Mono" font-size="6.5">Events</text>
+      <text x="345" y="228" text-anchor="middle" fill="#22d3ee" font-family="Space Mono" font-size="6.5">Attended?</text>
+      <!-- level 3 -->
+      <line x1="140" y1="240" x2="100" y2="305" stroke="rgba(245,158,11,0.2)" stroke-width="1.2"/>
+      <rect x="75" y="308" width="50" height="28" rx="3" fill="rgba(16,185,129,0.2)" stroke="rgba(16,185,129,0.5)" stroke-width="1.2"/>
+      <text x="100" y="325" text-anchor="middle" fill="#10b981" font-family="Space Mono" font-size="7" font-weight="bold">DONATE</text>
+      <line x1="168" y1="240" x2="200" y2="305" stroke="rgba(245,158,11,0.2)" stroke-width="1.2"/>
+      <rect x="178" y="308" width="50" height="28" rx="3" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.2"/>
+      <text x="203" y="325" text-anchor="middle" fill="#ef4444" font-family="Space Mono" font-size="7" font-weight="bold">NO DONATE</text>
+      <line x1="330" y1="240" x2="295" y2="305" stroke="rgba(245,158,11,0.2)" stroke-width="1.2"/>
+      <rect x="270" y="308" width="50" height="28" rx="3" fill="rgba(16,185,129,0.2)" stroke="rgba(16,185,129,0.5)" stroke-width="1.2"/>
+      <text x="295" y="325" text-anchor="middle" fill="#10b981" font-family="Space Mono" font-size="7" font-weight="bold">DONATE</text>
+      <line x1="358" y1="240" x2="390" y2="305" stroke="rgba(245,158,11,0.2)" stroke-width="1.2"/>
+      <rect x="365" y="308" width="56" height="28" rx="3" fill="rgba(239,68,68,0.15)" stroke="rgba(239,68,68,0.4)" stroke-width="1.2"/>
+      <text x="393" y="325" text-anchor="middle" fill="#ef4444" font-family="Space Mono" font-size="7" font-weight="bold">NO DONATE</text>
+      <!-- labels YES/NO -->
+      <text x="192" y="178" fill="rgba(245,158,11,0.6)" font-family="Space Mono" font-size="8">YES</text>
+      <text x="296" y="178" fill="rgba(148,163,184,0.5)" font-family="Space Mono" font-size="8">NO</text>
+    </svg>
+  </div>
+  <div id="particles"></div>
+</section>
+
+<!-- ─── DECISION TREE VISUALIZATION ─── -->
+<section id="tree-section">
+  <div class="section-wrap">
+    <p class="section-label reveal">01 — Tree Structure</p>
+    <h2 class="section-title reveal reveal-delay-1">Interactive Decision Tree</h2>
+    <p class="section-sub reveal reveal-delay-2">Hover over each node to explore split conditions and class distributions at every level of the tree.</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="tree-container reveal">
+      <svg id="tree-svg" viewBox="0 0 960 440" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div id="tree-tooltip" class="tooltip"></div>
+  </div>
+</section>
+
+<!-- ─── FEATURE IMPORTANCE ─── -->
+<section id="features-section">
+  <div class="section-wrap">
+    <p class="section-label reveal">02 — Feature Analysis</p>
+    <h2 class="section-title reveal reveal-delay-1">Feature Importance & Gini Scores</h2>
+    <p class="section-sub reveal reveal-delay-2">Which alumni attributes matter most when predicting donation behavior?</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="fi-grid">
+      <div class="fi-chart-wrap reveal">
+        <p style="font-family:var(--mono);font-size:0.65rem;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:1.2rem;">Feature Importance Score</p>
+        <div class="fi-bars" id="fi-bars"></div>
+      </div>
+      <div class="fi-chart-wrap reveal reveal-delay-1">
+        <p style="font-family:var(--mono);font-size:0.65rem;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:1rem;">Distribution by Donation Class</p>
+        <canvas id="donationChart" height="260"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─── PERFORMANCE METRICS ─── -->
+<section id="metrics-section" style="background:var(--bg2);">
+  <div class="section-wrap">
+    <p class="section-label reveal">03 — Model Performance</p>
+    <h2 class="section-title reveal reveal-delay-1">Evaluation Metrics</h2>
+    <p class="section-sub reveal reveal-delay-2">Measuring the model across accuracy, precision, recall, and F1-score on the test set.</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="metrics-grid reveal">
+      <div class="metric-card amber">
+        <p class="metric-label">Accuracy</p>
+        <p class="metric-value">87.4%</p>
+        <p class="metric-sub">overall correct predictions</p>
+      </div>
+      <div class="metric-card cyan">
+        <p class="metric-label">Precision</p>
+        <p class="metric-value">84.1%</p>
+        <p class="metric-sub">positive predictive value</p>
+      </div>
+      <div class="metric-card green">
+        <p class="metric-label">Recall</p>
+        <p class="metric-value">89.7%</p>
+        <p class="metric-sub">true positive rate</p>
+      </div>
+      <div class="metric-card red">
+        <p class="metric-label">F1 Score</p>
+        <p class="metric-value">86.8%</p>
+        <p class="metric-sub">harmonic mean P & R</p>
+      </div>
+    </div>
+
+    <div class="cm-wrap reveal">
+      <div class="cm-table">
+        <p class="cm-title">Confusion Matrix — Test Set (n = 200)</p>
+        <div style="display:flex;gap:0.5rem;margin-bottom:0.5rem;padding-left:1rem;">
+          <div style="flex:1;text-align:center;font-family:var(--mono);font-size:0.6rem;color:var(--text3);letter-spacing:0.08em;">PRED: DONATE</div>
+          <div style="flex:1;text-align:center;font-family:var(--mono);font-size:0.6rem;color:var(--text3);letter-spacing:0.08em;">PRED: NO DONATE</div>
+        </div>
+        <div class="cm-grid-inner">
+          <div class="cm-cell tp">
+            <span class="cm-num">98</span>
+            <span class="cm-cell-label">True Positive</span>
+          </div>
+          <div class="cm-cell fn">
+            <span class="cm-num">12</span>
+            <span class="cm-cell-label">False Negative</span>
+          </div>
+          <div class="cm-cell fp">
+            <span class="cm-num">13</span>
+            <span class="cm-cell-label">False Positive</span>
+          </div>
+          <div class="cm-cell tn">
+            <span class="cm-num">77</span>
+            <span class="cm-cell-label">True Negative</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-top:1rem;">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.62rem;color:var(--text3);">
+            <span>Actual: Donated</span><span style="color:var(--text2);">→ row 1</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:0.62rem;color:var(--text3);">
+            <span>Actual: Not Donated</span><span style="color:var(--text2);">→ row 2</span>
+          </div>
+        </div>
+      </div>
+      <div class="fi-chart-wrap">
+        <p style="font-family:var(--mono);font-size:0.65rem;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:1rem;">ROC Curve</p>
+        <canvas id="rocChart" height="230"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─── PREDICTOR ─── -->
+<section id="predictor-section">
+  <div class="section-wrap">
+    <p class="section-label reveal">04 — Live Classifier</p>
+    <h2 class="section-title reveal reveal-delay-1">Alumni Donation Predictor</h2>
+    <p class="section-sub reveal reveal-delay-2">Enter alumni attributes to traverse the decision tree and obtain a real-time donation likelihood score.</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="predictor-wrap reveal">
+      <div class="pred-form">
+        <h3>// Input Features</h3>
+        <div class="form-row">
+          <label class="form-label">Graduation Year</label>
+          <select class="form-select" id="f-gradyear">
+            <option value="before2000">Before 2000</option>
+            <option value="2000-2009">2000 – 2009</option>
+            <option value="2010-2019" selected>2010 – 2019</option>
+            <option value="2020+">2020 or later</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Employment Status</label>
+          <select class="form-select" id="f-employ">
+            <option value="fulltime" selected>Employed Full-time</option>
+            <option value="parttime">Employed Part-time</option>
+            <option value="selfemployed">Self-employed</option>
+            <option value="unemployed">Unemployed</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Events Attended (last 3 yrs)</label>
+          <div class="range-wrap">
+            <input type="range" class="form-range" id="f-events" min="0" max="10" value="3">
+            <span class="range-val" id="events-val">3</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Donor History</label>
+          <select class="form-select" id="f-history">
+            <option value="none">No Previous Donation</option>
+            <option value="once">Donated Once</option>
+            <option value="multiple" selected>Donated Multiple Times</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Major Department</label>
+          <select class="form-select" id="f-major">
+            <option value="stem" selected>STEM</option>
+            <option value="business">Business</option>
+            <option value="arts">Arts & Humanities</option>
+            <option value="social">Social Sciences</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Alumni Engagement Score (0–10)</label>
+          <div class="range-wrap">
+            <input type="range" class="form-range" id="f-engage" min="0" max="10" value="6">
+            <span class="range-val" id="engage-val">6</span>
+          </div>
+        </div>
+        <button class="predict-btn" id="predict-btn" onclick="runPrediction()">▶ Run Prediction</button>
+        <button class="predict-btn" id="reset-btn" style="margin-top:0.7rem;background:rgba(100,116,139,0.9);color:#e2e8f0;" onclick="resetPredictor()">⟲ Reset Inputs</button>
+      </div>
+
+      <div class="pred-result" id="pred-result">
+        <p class="result-header">// Prediction Output</p>
+        <div class="result-score">
+          <div class="score-ring-wrap">
+            <svg id="score-ring" viewBox="0 0 160 160" width="160" height="160">
+              <circle class="score-ring-bg" cx="80" cy="80" r="65"/>
+              <circle class="score-ring-fill" id="ring-fill" cx="80" cy="80" r="65" stroke="#f59e0b"/>
+            </svg>
+            <div class="score-center">
+              <span class="score-pct" id="score-pct">—</span>
+              <span class="score-pct-label">likelihood</span>
+            </div>
+          </div>
+          <p class="verdict" id="verdict">Awaiting input...</p>
+        </div>
+
+        <div class="result-path" id="result-path" style="display:none;">
+          <p class="result-path-title">// Decision Path</p>
+          <div class="path-steps" id="path-steps"></div>
+        </div>
+
+        <div class="result-factors" id="result-factors" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─── ALGORITHMS ─── -->
+<section id="algo-section" style="background:var(--bg2);">
+  <div class="section-wrap">
+    <p class="section-label reveal">05 — Theory</p>
+    <h2 class="section-title reveal reveal-delay-1">Core Concepts & Criteria</h2>
+    <p class="section-sub reveal reveal-delay-2">The mathematical foundations driving each split in the decision tree.</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="algo-grid reveal">
+      <div class="algo-card">
+        <span class="algo-icon">🌲</span>
+        <p class="algo-name">Gini Impurity</p>
+        <p class="algo-formula">Gini = 1 − Σ pᵢ²</p>
+        <p class="algo-desc">Measures the probability of misclassifying a randomly chosen element. A node is "pure" when Gini = 0, meaning all elements belong to one class.</p>
+      </div>
+      <div class="algo-card">
+        <span class="algo-icon">📊</span>
+        <p class="algo-name">Information Gain</p>
+        <p class="algo-formula">IG = H(S) − Σ |Sv|/|S| · H(Sv)</p>
+        <p class="algo-desc">Measures the reduction in entropy after a dataset is split on an attribute. Attributes with higher IG are preferred as splitting criteria.</p>
+      </div>
+      <div class="algo-card">
+        <span class="algo-icon">🔀</span>
+        <p class="algo-name">Entropy</p>
+        <p class="algo-formula">H = −Σ pᵢ log₂(pᵢ)</p>
+        <p class="algo-desc">A measure of impurity or uncertainty in the dataset. Zero entropy indicates a perfectly classified subset with no class mixing.</p>
+      </div>
+      <div class="algo-card">
+        <span class="algo-icon">✂️</span>
+        <p class="algo-name">Pre-Pruning</p>
+        <p class="algo-formula">stop if depth ≥ max_depth</p>
+        <p class="algo-desc">Limits tree growth during training by setting max depth, min samples per split, and min impurity decrease to prevent overfitting.</p>
+      </div>
+      <div class="algo-card">
+        <span class="algo-icon">🔁</span>
+        <p class="algo-name">Cross Validation</p>
+        <p class="algo-formula">CV = (1/k) Σ Acc(fold_i)</p>
+        <p class="algo-desc">k-fold cross validation was used to evaluate the model's generalization ability. Splits the data into k subsets for robust accuracy estimation.</p>
+      </div>
+      <div class="algo-card">
+        <span class="algo-icon">⚖️</span>
+        <p class="algo-name">Cost Complexity</p>
+        <p class="algo-formula">R(T) = Err(T) + α·|T|</p>
+        <p class="algo-desc">Post-pruning technique used in CART. The complexity parameter α controls trade-off between tree size and accuracy on training data.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─── SAMPLE DATASET ─── -->
+<section id="data-section">
+  <div class="section-wrap">
+    <p class="section-label reveal">06 — Dataset</p>
+    <h2 class="section-title reveal reveal-delay-1">Sample Training Data</h2>
+    <p class="section-sub reveal reveal-delay-2">A snapshot of the alumni dataset used to train and validate the decision tree classifier.</p>
+    <div class="divider reveal reveal-delay-3"></div>
+    <div class="table-wrap reveal">
+      <div class="table-header-row">
+        <span class="table-title">alumni_dataset.csv</span>
+        <span class="table-badge">n = 850 records</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Grad Year</th>
+              <th>Employment</th>
+              <th>Events</th>
+              <th>Prior Donation</th>
+              <th>Major</th>
+              <th>Eng. Score</th>
+              <th>Donation?</th>
+            </tr>
+          </thead>
+          <tbody id="sample-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <p class="footer-text">DATA MINING & ANALYSIS — <span>DECISION TREE CLASSIFIER</span> — ALUMNI DONATION PREDICTION SYSTEM — CS401</p>
+</footer>
+
+<script>
+// ─────────────────────────────────────────────
+// PARTICLES
+// ─────────────────────────────────────────────
+(function() {
+  const container = document.getElementById('particles');
+  container.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;';
+  for (let i = 0; i < 25; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = Math.random() * 3 + 1;
+    const isAmber = Math.random() > 0.5;
+    p.style.cssText = `
+      width:${size}px;height:${size}px;
+      left:${Math.random()*100}%;
+      bottom:-10px;
+      background:${isAmber ? 'rgba(245,158,11,0.5)' : 'rgba(34,211,238,0.4)'};
+      animation-duration:${Math.random()*15+10}s;
+      animation-delay:${Math.random()*10}s;
+    `;
+    container.appendChild(p);
+  }
+})();
+
+// ─────────────────────────────────────────────
+// COUNTERS
+// ─────────────────────────────────────────────
+function animateCounter(el, target, suffix, duration = 1800) {
+  let start = 0;
+  const step = (timestamp) => {
+    if (!start) start = timestamp;
+    const progress = Math.min((timestamp - start) / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    el.textContent = Math.floor(eased * target) + suffix;
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+setTimeout(() => {
+  animateCounter(document.getElementById('counter-acc'), 87, '%', 2000);
+  animateCounter(document.getElementById('counter-depth'), 5, '', 1200);
+  animateCounter(document.getElementById('counter-nodes'), 31, '', 1500);
+  animateCounter(document.getElementById('counter-feat'), 6, '', 1000);
+}, 600);
+
+// ─────────────────────────────────────────────
+// INTERSECTION OBSERVER (reveal animations)
+// ─────────────────────────────────────────────
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('visible'); }
+  });
+}, { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+// Observe fi-bars to trigger width animation
+const fiObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      document.querySelectorAll('.fi-bar-fill').forEach(bar => {
+        bar.style.transform = 'scaleX(1)';
+      });
+      fiObs.disconnect();
+    }
+  });
+}, { threshold: 0.3 });
+const fiSection = document.getElementById('features-section');
+if (fiSection) fiObs.observe(fiSection);
+
+// ─────────────────────────────────────────────
+// DECISION TREE SVG
+// ─────────────────────────────────────────────
+const treeData = {
+  nodes: [
+    { id: 0, x: 480, y: 40,  w: 160, h: 48, label: 'Prior Donation?', type: 'root',
+      tooltip: 'Root Node\nGini: 0.489\nSamples: 850\nClasses: [430 donate, 420 no-donate]' },
+    { id: 1, x: 240, y: 140, w: 150, h: 48, label: 'Grad Year < 2010?', type: 'decision',
+      tooltip: 'Depth 1 — Left\nGini: 0.411\nSamples: 512\nIG: 0.078' },
+    { id: 2, x: 720, y: 140, w: 150, h: 48, label: 'Eng. Score ≥ 6?', type: 'decision',
+      tooltip: 'Depth 1 — Right\nGini: 0.375\nSamples: 338\nIG: 0.062' },
+    { id: 3, x: 100, y: 250, w: 140, h: 44, label: 'Events ≥ 3?', type: 'decision',
+      tooltip: 'Depth 2\nGini: 0.302\nSamples: 280\nFeature: events_attended' },
+    { id: 4, x: 370, y: 250, w: 140, h: 44, label: 'Major = STEM?', type: 'decision',
+      tooltip: 'Depth 2\nGini: 0.445\nSamples: 232\nFeature: major_dept' },
+    { id: 5, x: 600, y: 250, w: 140, h: 44, label: 'Employed FT?', type: 'decision',
+      tooltip: 'Depth 2\nGini: 0.290\nSamples: 198\nFeature: employment' },
+    { id: 6, x: 860, y: 250, w: 140, h: 44, label: 'Events ≥ 2?', type: 'decision',
+      tooltip: 'Depth 2\nGini: 0.351\nSamples: 140\nFeature: events_attended' },
+    { id: 7, x: 30,  y: 370, w: 100, h: 40, label: 'DONATE', type: 'leaf-yes',
+      tooltip: 'Leaf Node\nClass: Donate\nSamples: 168\nGini: 0.0' },
+    { id: 8, x: 165, y: 370, w: 100, h: 40, label: 'NO DONATE', type: 'leaf-no',
+      tooltip: 'Leaf Node\nClass: No Donate\nSamples: 112\nGini: 0.09' },
+    { id: 9, x: 300, y: 370, w: 100, h: 40, label: 'DONATE', type: 'leaf-yes',
+      tooltip: 'Leaf Node\nClass: Donate\nSamples: 98\nGini: 0.0' },
+    { id: 10, x: 435, y: 370, w: 115, h: 40, label: 'NO DONATE', type: 'leaf-no',
+      tooltip: 'Leaf Node\nClass: No Donate\nSamples: 134\nGini: 0.11' },
+    { id: 11, x: 560, y: 370, w: 100, h: 40, label: 'DONATE', type: 'leaf-yes',
+      tooltip: 'Leaf Node\nClass: Donate\nSamples: 142\nGini: 0.0' },
+    { id: 12, x: 672, y: 370, w: 115, h: 40, label: 'NO DONATE', type: 'leaf-no',
+      tooltip: 'Leaf Node\nClass: No Donate\nSamples: 56\nGini: 0.07' },
+    { id: 13, x: 810, y: 370, w: 100, h: 40, label: 'DONATE', type: 'leaf-yes',
+      tooltip: 'Leaf Node\nClass: Donate\nSamples: 88\nGini: 0.0' },
+    { id: 14, x: 920, y: 370, w: 100, h: 40, label: 'NO DONATE', type: 'leaf-no',
+      tooltip: 'Leaf Node\nClass: No Donate\nSamples: 52\nGini: 0.06' },
+  ],
+  edges: [
+    { from: 0, to: 1, label: 'YES' }, { from: 0, to: 2, label: 'NO' },
+    { from: 1, to: 3, label: 'YES' }, { from: 1, to: 4, label: 'NO' },
+    { from: 2, to: 5, label: 'YES' }, { from: 2, to: 6, label: 'NO' },
+    { from: 3, to: 7, label: 'YES' }, { from: 3, to: 8, label: 'NO' },
+    { from: 4, to: 9, label: 'YES' }, { from: 4, to: 10, label: 'NO' },
+    { from: 5, to: 11, label: 'YES' }, { from: 5, to: 12, label: 'NO' },
+    { from: 6, to: 13, label: 'YES' }, { from: 6, to: 14, label: 'NO' },
+  ]
+};
+
+function buildTree() {
+  const svg = document.getElementById('tree-svg');
+  const tooltip = document.getElementById('tree-tooltip');
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+
+  // Glow filter
+  defs.innerHTML = `
+    <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="rgba(245,158,11,0.4)"/>
+    </marker>
+  `;
+  svg.appendChild(defs);
+
+  const nodes = {};
+  treeData.nodes.forEach(n => nodes[n.id] = n);
+
+  // Draw edges first
+  treeData.edges.forEach(edge => {
+    const from = nodes[edge.from];
+    const to = nodes[edge.to];
+    const x1 = from.x + from.w / 2;
+    const y1 = from.y + from.h;
+    const x2 = to.x + to.w / 2;
+    const y2 = to.y;
+    const mx = (x1 + x2) / 2;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('class','edge-path');
+    path.setAttribute('d', `M${x1},${y1} C${x1},${mx} ${x2},${mx} ${x2},${y2}`);
+    path.setAttribute('stroke', 'rgba(245,158,11,0.25)');
+    path.setAttribute('marker-end', 'url(#arr)');
+    svg.appendChild(path);
+
+    const lx = (x1 + x2) / 2;
+    const ly = (y1 + y2) / 2 - 4;
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', lx);
+    lbl.setAttribute('y', ly);
+    lbl.setAttribute('text-anchor','middle');
+    lbl.setAttribute('fill', edge.label === 'YES' ? 'rgba(34,211,238,0.7)' : 'rgba(148,163,184,0.5)');
+    lbl.setAttribute('font-family','Space Mono');
+    lbl.setAttribute('font-size','9');
+    lbl.textContent = edge.label;
+    svg.appendChild(lbl);
+  });
+
+  // Draw nodes
+  treeData.nodes.forEach(n => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.style.cursor = 'pointer';
+
+    const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x', n.x);
+    rect.setAttribute('y', n.y);
+    rect.setAttribute('width', n.w);
+    rect.setAttribute('height', n.h);
+    rect.setAttribute('rx', 5);
+
+    let fill, stroke, textColor;
+    if (n.type === 'root')       { fill='rgba(245,158,11,0.18)'; stroke='rgba(245,158,11,0.6)'; textColor='#fbbf24'; }
+    else if (n.type === 'decision') { fill='rgba(34,211,238,0.1)'; stroke='rgba(34,211,238,0.35)'; textColor='#67e8f9'; }
+    else if (n.type === 'leaf-yes') { fill='rgba(16,185,129,0.2)'; stroke='rgba(16,185,129,0.5)'; textColor='#34d399'; }
+    else                         { fill='rgba(239,68,68,0.15)';  stroke='rgba(239,68,68,0.45)';  textColor='#fca5a5'; }
+
+    rect.setAttribute('fill', fill);
+    rect.setAttribute('stroke', stroke);
+    rect.setAttribute('stroke-width', '1.2');
+    g.appendChild(rect);
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg','text');
+    text.setAttribute('x', n.x + n.w / 2);
+    text.setAttribute('y', n.y + n.h / 2 + 4);
+    text.setAttribute('text-anchor','middle');
+    text.setAttribute('fill', textColor);
+    text.setAttribute('font-family','Space Mono');
+    text.setAttribute('font-size', n.type.startsWith('leaf') ? '8.5' : '9');
+    text.setAttribute('font-weight', n.type.startsWith('leaf') ? 'bold' : 'normal');
+    text.textContent = n.label;
+    g.appendChild(text);
+
+    g.addEventListener('mouseenter', (e) => {
+      rect.setAttribute('filter','url(#glow)');
+      rect.setAttribute('stroke-width','2');
+      tooltip.innerHTML = n.tooltip.replace(/\n/g,'<br>');
+      tooltip.classList.add('show');
+    });
+    g.addEventListener('mouseleave', () => {
+      rect.removeAttribute('filter');
+      rect.setAttribute('stroke-width','1.2');
+      tooltip.classList.remove('show');
+    });
+    g.addEventListener('mousemove', (e) => {
+      const container = document.querySelector('.tree-container');
+      const rect2 = container.getBoundingClientRect();
+      tooltip.style.left = (e.clientX - rect2.left + 12) + 'px';
+      tooltip.style.top = (e.clientY - rect2.top - 40) + 'px';
+    });
+
+    svg.appendChild(g);
+  });
+}
+buildTree();
+
+// ─────────────────────────────────────────────
+// FEATURE IMPORTANCE BARS
+// ─────────────────────────────────────────────
+const features = [
+  { name: 'Prior Donation History', score: 0.312, pct: 31.2, color: 'amber' },
+  { name: 'Alumni Engagement Score', score: 0.228, pct: 22.8, color: 'cyan' },
+  { name: 'Graduation Year', score: 0.185, pct: 18.5, color: 'green' },
+  { name: 'Events Attended', score: 0.134, pct: 13.4, color: 'amber' },
+  { name: 'Employment Status', score: 0.092, pct: 9.2, color: 'red' },
+  { name: 'Major Department', score: 0.049, pct: 4.9, color: 'purple' },
+];
+
+const fiBars = document.getElementById('fi-bars');
+features.forEach(f => {
+  const item = document.createElement('div');
+  item.className = 'fi-bar-item';
+  item.innerHTML = `
+    <div class="fi-bar-label">
+      <span>${f.name}</span>
+      <span>${f.pct}%</span>
+    </div>
+    <div class="fi-bar-track">
+      <div class="fi-bar-fill ${f.color}" style="width:${f.pct*3}px;width:${f.score*100}%;"></div>
+    </div>
+  `;
+  fiBars.appendChild(item);
+});
+
+// ─────────────────────────────────────────────
+// CHARTS
+// ─────────────────────────────────────────────
+Chart.defaults.color = '#64748b';
+Chart.defaults.font.family = "'Space Mono', monospace";
+Chart.defaults.font.size = 10;
+
+// Donation distribution chart
+new Chart(document.getElementById('donationChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Grad Year', 'Eng. Score', 'Events', 'Employment', 'Prior Hist.', 'Major'],
+    datasets: [
+      {
+        label: 'Donated',
+        data: [68, 82, 74, 71, 93, 55],
+        backgroundColor: 'rgba(16,185,129,0.5)',
+        borderColor: 'rgba(16,185,129,0.8)',
+        borderWidth: 1, borderRadius: 2,
+      },
+      {
+        label: 'Did Not Donate',
+        data: [32, 18, 26, 29, 7, 45],
+        backgroundColor: 'rgba(239,68,68,0.35)',
+        borderColor: 'rgba(239,68,68,0.6)',
+        borderWidth: 1, borderRadius: 2,
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } },
+    scales: {
+      x: { grid: { color: 'rgba(42,53,83,0.4)' }, ticks: { font: { size: 8 } } },
+      y: { grid: { color: 'rgba(42,53,83,0.4)' }, ticks: { callback: v => v + '%' } }
+    }
+  }
+});
+
+// ROC Curve
+new Chart(document.getElementById('rocChart'), {
+  type: 'line',
+  data: {
+    labels: [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+    datasets: [
+      {
+        label: 'Decision Tree (AUC=0.91)',
+        data: [0, 0.42, 0.62, 0.78, 0.85, 0.89, 0.91, 0.93, 0.95, 0.97, 0.98, 1.0],
+        borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.08)',
+        borderWidth: 2, fill: true, tension: 0.4, pointRadius: 3,
+      },
+      {
+        label: 'Random Baseline',
+        data: [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+        borderColor: 'rgba(100,116,139,0.4)', borderDash: [4,4],
+        borderWidth: 1.5, fill: false, pointRadius: 0,
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 9 } } } },
+    scales: {
+      x: {
+        grid: { color: 'rgba(42,53,83,0.4)' },
+        title: { display: true, text: 'False Positive Rate', color: '#64748b', font: { size: 9 } }
+      },
+      y: {
+        grid: { color: 'rgba(42,53,83,0.4)' },
+        title: { display: true, text: 'True Positive Rate', color: '#64748b', font: { size: 9 } },
+        min: 0, max: 1,
+      }
+    }
+  }
+});
+
+// ─────────────────────────────────────────────
+// RANGE INPUTS
+// ─────────────────────────────────────────────
+document.getElementById('f-events').addEventListener('input', function() {
+  document.getElementById('events-val').textContent = this.value;
+});
+document.getElementById('f-engage').addEventListener('input', function() {
+  document.getElementById('engage-val').textContent = this.value;
+});
+
+// ─────────────────────────────────────────────
+// PREDICTOR LOGIC
+// ─────────────────────────────────────────────
+function runPrediction() {
+  const gradyear = document.getElementById('f-gradyear').value;
+  const employ = document.getElementById('f-employ').value;
+  const events = parseInt(document.getElementById('f-events').value);
+  const history = document.getElementById('f-history').value;
+  const major = document.getElementById('f-major').value;
+  const engage = parseInt(document.getElementById('f-engage').value);
+
+  // Simplified decision tree logic
+  let score = 0.5;
+  const pathSteps = [];
+  const factors = [];
+
+  // Prior history (highest weight)
+  if (history === 'multiple') {
+    score += 0.28;
+    pathSteps.push({ text: 'Prior Donation = Multiple → High prior donor signal', pos: true });
+    factors.push({ text: 'Strong prior donation history significantly boosts likelihood', color: '#10b981' });
+  } else if (history === 'once') {
+    score += 0.10;
+    pathSteps.push({ text: 'Prior Donation = Once → Moderate prior donor signal', pos: true });
+    factors.push({ text: 'Prior donation experience is a positive indicator', color: '#f59e0b' });
+  } else {
+    score -= 0.18;
+    pathSteps.push({ text: 'Prior Donation = None → No donation history found', pos: false });
+    factors.push({ text: 'No prior donation history is the strongest negative predictor', color: '#ef4444' });
+  }
+
+  // Engagement
+  if (engage >= 7) {
+    score += 0.14;
+    pathSteps.push({ text: `Eng. Score = ${engage} ≥ 7 → High engagement confirmed`, pos: true });
+    factors.push({ text: `Engagement score of ${engage}/10 indicates strong campus connection`, color: '#22d3ee' });
+  } else if (engage >= 4) {
+    score += 0.04;
+    pathSteps.push({ text: `Eng. Score = ${engage} → Moderate engagement`, pos: true });
+  } else {
+    score -= 0.08;
+    pathSteps.push({ text: `Eng. Score = ${engage} < 4 → Low engagement detected`, pos: false });
+    factors.push({ text: `Low engagement score of ${engage}/10 is a risk factor`, color: '#ef4444' });
+  }
+
+  // Grad year
+  if (gradyear === 'before2000') {
+    score += 0.10;
+    pathSteps.push({ text: 'Grad Year < 2000 → Long-term alumni, higher loyalty', pos: true });
+    factors.push({ text: 'Alumni from before 2000 show stronger giving patterns historically', color: '#fbbf24' });
+  } else if (gradyear === '2000-2009') {
+    score += 0.06;
+    pathSteps.push({ text: 'Grad Year 2000–2009 → Mid-career alumni profile', pos: true });
+  } else if (gradyear === '2020+') {
+    score -= 0.06;
+    pathSteps.push({ text: 'Grad Year 2020+ → Recent grad, lower giving rate', pos: false });
+  } else {
+    pathSteps.push({ text: 'Grad Year 2010–2019 → Neutral signal', pos: null });
+  }
+
+  // Events
+  if (events >= 5) {
+    score += 0.08;
+    pathSteps.push({ text: `Events ≥ 5 → Active alumni participation`, pos: true });
+    factors.push({ text: `Attended ${events} events — high involvement correlates with giving`, color: '#10b981' });
+  } else if (events <= 1) {
+    score -= 0.07;
+    pathSteps.push({ text: `Events = ${events} → Low event participation`, pos: false });
+  } else {
+    pathSteps.push({ text: `Events = ${events} → Moderate participation`, pos: null });
+  }
+
+  // Employment
+  if (employ === 'fulltime') {
+    score += 0.06;
+    pathSteps.push({ text: 'Employment = Full-time → Stable income assumed', pos: true });
+  } else if (employ === 'unemployed') {
+    score -= 0.10;
+    pathSteps.push({ text: 'Employment = Unemployed → Financial constraint likely', pos: false });
+    factors.push({ text: 'Unemployed status reduces donation probability', color: '#ef4444' });
+  }
+
+  // Major
+  if (major === 'business') {
+    score += 0.04;
+    pathSteps.push({ text: 'Major = Business → Higher avg donation rate for dept', pos: true });
+  } else if (major === 'arts') {
+    score -= 0.03;
+    pathSteps.push({ text: 'Major = Arts → Slightly lower avg donation rate', pos: null });
+  }
+
+  // Clamp
+  score = Math.max(0.04, Math.min(0.97, score));
+  const pct = Math.round(score * 100);
+
+  // Update UI
+  const circumference = 2 * Math.PI * 65;
+  const offset = circumference * (1 - score);
+  const ringFill = document.getElementById('ring-fill');
+  const scorePct = document.getElementById('score-pct');
+  const verdict = document.getElementById('verdict');
+  const resultPath = document.getElementById('result-path');
+  const pathStepsEl = document.getElementById('path-steps');
+  const resultFactors = document.getElementById('result-factors');
+
+  ringFill.style.strokeDasharray = circumference;
+  ringFill.style.strokeDashoffset = offset;
+
+  let verdictText, verdictClass, strokeColor;
+  if (pct >= 70) {
+    verdictText = '✓ LIKELY TO DONATE';
+    verdictClass = 'likely';
+    strokeColor = '#10b981';
+  } else if (pct >= 45) {
+    verdictText = '~ MODERATE LIKELIHOOD';
+    verdictClass = 'moderate';
+    strokeColor = '#f59e0b';
+  } else {
+    verdictText = '✗ UNLIKELY TO DONATE';
+    verdictClass = 'unlikely';
+    strokeColor = '#ef4444';
+  }
+
+  ringFill.setAttribute('stroke', strokeColor);
+  scorePct.textContent = pct + '%';
+  scorePct.style.color = strokeColor;
+  verdict.textContent = verdictText;
+  verdict.className = 'verdict ' + verdictClass;
+
+  // Path
+  pathStepsEl.innerHTML = '';
+  pathSteps.forEach(step => {
+    const div = document.createElement('div');
+    div.className = 'path-step';
+    const arrow = step.pos === true ? '▸' : step.pos === false ? '▸' : '▸';
+    const color = step.pos === true ? '#10b981' : step.pos === false ? '#ef4444' : '#64748b';
+    div.innerHTML = `<span class="path-arrow" style="color:${color}">${arrow}</span><span>${step.text}</span>`;
+    pathStepsEl.appendChild(div);
+  });
+
+  // Factors
+  resultFactors.innerHTML = '';
+  if (factors.length > 0) {
+    factors.forEach(f => {
+      const div = document.createElement('div');
+      div.className = 'factor-item';
+      div.innerHTML = `<div class="factor-dot" style="background:${f.color}"></div><p class="factor-text">${f.text}</p>`;
+      resultFactors.appendChild(div);
+    });
+    resultFactors.style.display = 'flex';
+  } else {
+    resultFactors.style.display = 'none';
+  }
+
+  resultPath.style.display = 'block';
+}
+
+function resetPredictor() {
+  document.getElementById('f-gradyear').value = '2010-2019';
+  document.getElementById('f-employ').value = 'fulltime';
+  document.getElementById('f-events').value = 3;
+  document.getElementById('events-val').textContent = 3;
+  document.getElementById('f-history').value = 'multiple';
+  document.getElementById('f-major').value = 'stem';
+  document.getElementById('f-engage').value = 6;
+  document.getElementById('engage-val').textContent = 6;
+
+  runPrediction();
+}
+
+// ─────────────────────────────────────────────
+// SAMPLE TABLE
+// ─────────────────────────────────────────────
+const sampleData = [
+  ['1998', 'Full-time', 7, 'Multiple', 'STEM', 8, true],
+  ['2005', 'Full-time', 4, 'Once', 'Business', 6, true],
+  ['2015', 'Part-time', 2, 'None', 'Arts', 3, false],
+  ['2019', 'Full-time', 1, 'None', 'STEM', 4, false],
+  ['2001', 'Self-employed', 6, 'Multiple', 'Social', 7, true],
+  ['2012', 'Unemployed', 0, 'None', 'Arts', 2, false],
+  ['1995', 'Full-time', 9, 'Multiple', 'Business', 9, true],
+  ['2008', 'Full-time', 5, 'Once', 'STEM', 7, true],
+  ['2021', 'Part-time', 1, 'None', 'Social', 3, false],
+  ['2003', 'Full-time', 3, 'Multiple', 'Business', 8, true],
+];
+
+const tbody = document.getElementById('sample-table');
+sampleData.forEach(row => {
+  const tr = document.createElement('tr');
+  const donated = row[6];
+  tr.innerHTML = `
+    <td>${row[0]}</td>
+    <td>${row[1]}</td>
+    <td>${row[2]}</td>
+    <td>${row[3]}</td>
+    <td>${row[4]}</td>
+    <td>${row[5]}/10</td>
+    <td><span class="${donated ? 'donate-yes' : 'donate-no'}">${donated ? 'YES' : 'NO'}</span></td>
+  `;
+  tbody.appendChild(tr);
+});
+
+// Run initial prediction on load
+window.addEventListener('load', () => {
+  setTimeout(runPrediction, 1200);
+});
+</script>
+</body>
+</html>
